@@ -165,6 +165,7 @@ function App() {
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
               placeholder="Food"
+              maxLength={128}
             />
           </div>
           <button type="submit">Add category</button>

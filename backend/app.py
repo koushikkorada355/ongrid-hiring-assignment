@@ -32,6 +32,8 @@ def create_app():
         name = (data.get("name") or "").strip()
         if not name:
             return jsonify({"error": "name required"}), 400
+        if len(name) > 128:
+            return jsonify({"error": "name too long (max 128)"}), 400
         if Category.query.filter_by(name=name).first():
             return jsonify({"error": "exists"}), 409
         c = Category(name=name)
