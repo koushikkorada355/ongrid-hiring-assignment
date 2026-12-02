@@ -102,11 +102,15 @@ def create_app():
             return jsonify({"error": "invalid amount"}), 400
         if round(amt, 2) <= 0:
             return jsonify({"error": "invalid amount"}), 400
-        try:
-            cid = int(category_id)
-        except (TypeError, ValueError):
+        if isinstance(category_id, bool):
             return jsonify({"error": "invalid category"}), 400
-        if isinstance(category_id, bool) or not Category.query.get(cid):
+        if isinstance(category_id, int):
+            cid = category_id
+        elif isinstance(category_id, str) and category_id.isdigit():
+            cid = int(category_id)
+        else:
+            return jsonify({"error": "invalid category"}), 400
+        if not Category.query.get(cid):
             return jsonify({"error": "invalid category"}), 400
         if not isinstance(expense_date, str):
             return jsonify({"error": "invalid expense_date"}), 400
