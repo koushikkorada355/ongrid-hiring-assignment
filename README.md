@@ -76,7 +76,7 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 Frontend (`frontend/src/App.jsx`):
 - F1 `data.monthly_series` vs API `trend_rows` → trend always errors (FIXED §8)
 - F2 map `{month,total}` vs `{period,spend}` (FIXED §8 — same contract fix)
-- F3 `XAxis month` / `Bar total` vs `period` / `spend`
+- F3 `XAxis month` / `Bar total` vs `period` / `spend` (FIXED §9)
 - F4 monthly `Bar value` vs `{name,amt}` → invisible bars
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost
@@ -368,9 +368,49 @@ Verified live: `trend_rows: 6`, mapped `[{period:2026-07, spend:0}, ...]`, front
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F3 (trend chart keys).
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F4 (monthly chart `value` vs `amt`).
 
-## 9. Video submission guide (Loom, camera ON)
+## 9. Bug F3 — Fixed: Trend chart keys still pointed at old names ✅
+
+**File:** `frontend/src/App.jsx:270,275`
+
+**Before:**
+```jsx
+<XAxis dataKey="month" ... />
+<Bar dataKey="total" ... name="Spend" />
+```
+
+**After:**
+```jsx
+<XAxis dataKey="period" ... />
+<Bar dataKey="spend" ... name="Spend" />
+```
+
+**Why:** after §8, `trendData` is `[{period: "2026-07", spend: 0}, ...]`. Recharts binds by `dataKey` — `month`/`total` don't exist on those objects, so X labels were blank and bars had no values (invisible chart, no error). Now keys match the state shape and the backend contract `trend_rows → period/spend`.
+
+**How I found it:**
+1. After §8 fix, `curl /monthly-trend → 200` and mapping produced 6 rows, but `grep dataKey App.jsx` still showed trend `month/total` while `trendData` is `period/spend`.
+2. Compared monthly chart (uses backend keys `name/amt` directly) — trend should do the same with `period/spend` for consistency.
+3. Fixed 2 lines, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+grep -n 'dataKey' frontend/src/App.jsx
+# trend: XAxis period, Bar spend; monthly: XAxis name, Bar value (F4 next)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5173/
+# → 200; open UI → Monthly trend shows 6 period labels with spend bars
+```
+
+Verified live: `frontend 200`, Vite rebuilt clean, `trend XAxis period / Bar spend` matches `trendData`. Monthly `Bar value` deliberately left wrong for F4.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F4 (monthly chart `value` vs `amt`).
+
+## 10. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 

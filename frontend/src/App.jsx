@@ -267,12 +267,12 @@ function App() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#38444d" />
-                <XAxis dataKey="month" stroke="#8b98a5" />
+                <XAxis dataKey="period" stroke="#8b98a5" />
                 <YAxis stroke="#8b98a5" />
                 <Tooltip
                   contentStyle={{ background: "#1a1f26", border: "1px solid #38444d" }}
                 />
-                <Bar dataKey="total" fill="#7856ff" name="Spend" />
+                <Bar dataKey="spend" fill="#7856ff" name="Spend" />
               </BarChart>
             </ResponsiveContainer>
           </div>
