@@ -78,7 +78,7 @@ Frontend (`frontend/src/App.jsx`):
 - F2 map `{month,total}` vs `{period,spend}` (FIXED §8 — same contract fix)
 - F3 `XAxis month` / `Bar total` vs `period` / `spend` (FIXED §9)
 - F4 monthly `Bar value` vs `{name,amt}` → invisible bars (FIXED §10)
-- F5 `reduce((a,e)=>a+e.amount,0)` string concat
+- F5 `reduce((a,e)=>a+e.amount,0)` string concat (FIXED §11)
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost
 - F7 no empty-category guard (`Number("")===0`)
 - F8 form reset only 2/4 fields
@@ -450,9 +450,49 @@ Verified live: `monthly API 200 with amt 100/150`, `frontend 200` rebuilt clean,
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F5 (page total string concat).
+Status: ✅ fixed + live-verified.
 
-## 11. Video submission guide (Loom, camera ON)
+## 11. Bug F5 — Fixed: Page total string concatenation ✅
+
+**File:** `frontend/src/App.jsx:136,245`
+
+**Before:**
+```js
+const pageTotal = expenses.reduce((a, e) => a + e.amount, 0);
+...
+Sum on this page (strings): <strong>{String(pageTotal)}</strong>
+```
+
+**After:**
+```js
+const pageTotal = expenses.reduce((a, e) => a + (parseFloat(e.amount) || 0), 0);
+...
+Sum on this page: <strong>{pageTotal.toFixed(2)}</strong>
+```
+
+**Why:** backend sends `amount` as string (`str(e.amount)`). `0 + "100"` in JS is `"0100"`, then `+ "150"` is `"0100150"` — the UI showed `0150100` instead of `250.00`. `parseFloat(...) || 0` coerces safely (bad/empty → 0) and `toFixed(2)` formats money.
+
+**How I found it:**
+1. Read `list_expenses()` (`amount: str(...)`) vs `App.jsx:136` (`a + e.amount`) — string + number suspicion; label even said `(strings)`.
+2. Live proof: `GET /expenses → amounts ['150','100']` → buggy concat `0150100`, fixed sum `250.00`.
+3. Fixed, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=10" | python3 -c "import sys,json;d=json.load(sys.stdin);print([x['amount'] for x in d['items']])"
+# → ['150','100']; open UI → Sum on this page: 250.00 (was 0150100)
+```
+
+Verified live: `amounts ['150','100'] → buggy 0150100 → fixed 250.00`, `frontend 200` rebuilt clean.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F6 (`Math.floor` vs `Math.ceil` — last page lost).
+
+## 12. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
