@@ -77,7 +77,7 @@ Frontend (`frontend/src/App.jsx`):
 - F1 `data.monthly_series` vs API `trend_rows` → trend always errors (FIXED §8)
 - F2 map `{month,total}` vs `{period,spend}` (FIXED §8 — same contract fix)
 - F3 `XAxis month` / `Bar total` vs `period` / `spend` (FIXED §9)
-- F4 monthly `Bar value` vs `{name,amt}` → invisible bars
+- F4 monthly `Bar value` vs `{name,amt}` → invisible bars (FIXED §10)
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost
 - F7 no empty-category guard (`Number("")===0`)
@@ -408,9 +408,51 @@ Verified live: `frontend 200`, Vite rebuilt clean, `trend XAxis period / Bar spe
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F4 (monthly chart `value` vs `amt`).
+Status: ✅ fixed + live-verified.
 
-## 10. Video submission guide (Loom, camera ON)
+## 10. Bug F4 — Fixed: Monthly chart bars invisible ✅
+
+**File:** `frontend/src/App.jsx:256`
+
+**Before:**
+```jsx
+<XAxis dataKey="name" ... />   {/* correct */}
+<Bar dataKey="value" ... name="Total" />
+```
+
+**After:**
+```jsx
+<XAxis dataKey="name" ... />
+<Bar dataKey="amt" ... name="Total" />
+```
+
+**Why:** backend `GET /api/reports/monthly` returns `category_totals_for_chart: [{name, amt}]` (`app.py:151`). Recharts binds by `dataKey` — `value` doesn't exist, so bars had no values (invisible chart, no error), while `XAxis name` was already right. One-line key fix; now both charts match their contracts: monthly `name/amt`, trend `period/spend`.
+
+**How I found it:**
+1. `curl /reports/monthly → 200` with `[{name:Chicken, amt:100}, {name:Mutton, amt:150}]`, but `grep dataKey` showed monthly `Bar value`.
+2. Same pattern as F3 (trend `month/total` vs `period/spend`) — backend keys used directly in state, chart must follow.
+3. Fixed, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+curl -s "http://127.0.0.1:5001/api/reports/monthly?year=2026&month=12" | python3 -m json.tool
+# → category_totals_for_chart [{name, amt}]
+grep -n 'dataKey' frontend/src/App.jsx
+# → monthly XAxis name / Bar amt, trend XAxis period / Bar spend
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5173/
+# → 200; open UI → Reporting chart shows Chicken/Mutton bars
+```
+
+Verified live: `monthly API 200 with amt 100/150`, `frontend 200` rebuilt clean, all 4 chart keys correct.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F5 (page total string concat).
+
+## 11. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
