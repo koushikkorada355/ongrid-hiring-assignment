@@ -98,7 +98,7 @@ def create_app():
             amt = float(amount)
         except (TypeError, ValueError):
             return jsonify({"error": "invalid amount"}), 400
-        if not math.isfinite(amt) or amt <= 0:
+        if not math.isfinite(amt) or amt <= 0 or amt > 99999999.99:
             return jsonify({"error": "invalid amount"}), 400
         try:
             cid = int(category_id)
