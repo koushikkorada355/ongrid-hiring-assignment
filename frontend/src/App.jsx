@@ -32,31 +32,50 @@ function App() {
   const [msg, setMsg] = useState("");
 
   const loadCategories = useCallback(async () => {
-    const r = await fetch(`${API}/categories`);
-    const data = await r.json();
-    setCategories(Array.isArray(data) ? data : []);
+    try {
+      const r = await fetch(`${API}/categories`);
+      if (!r.ok) throw new Error(`Categories ${r.status}`);
+      const data = await r.json();
+      setCategories(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setCategories([]);
+      setMsg("Failed to load categories");
+    }
   }, []);
 
   const loadExpenses = useCallback(async () => {
-    const r = await fetch(
-      `${API}/expenses?page=${page}&per_page=${perPage}`
-    );
-    const data = await r.json();
-    setExpenses(data.items || []);
-    setTotal(data.total || 0);
+    try {
+      const r = await fetch(
+        `${API}/expenses?page=${page}&per_page=${perPage}`
+      );
+      if (!r.ok) throw new Error(`Expenses ${r.status}`);
+      const data = await r.json();
+      setExpenses(data.items || []);
+      setTotal(data.total || 0);
+    } catch (e) {
+      setExpenses([]);
+      setTotal(0);
+      setMsg("Failed to load expenses");
+    }
   }, [page, perPage]);
 
   const loadMonthlyReport = useCallback(async () => {
-    const now = new Date();
-    const yn = Number(year);
-    const mn = Number(month);
-    const y = Number.isFinite(yn) && yn >= 1 && yn <= 9999 ? Math.floor(yn) : now.getFullYear();
-    const m = Number.isFinite(mn) && mn >= 1 && mn <= 12 ? Math.floor(mn) : now.getMonth() + 1;
-    const r = await fetch(
-      `${API}/reports/monthly?year=${y}&month=${m}`
-    );
-    const data = await r.json();
-    setMonthlyByCat(data.category_totals_for_chart || []);
+    try {
+      const now = new Date();
+      const yn = Number(year);
+      const mn = Number(month);
+      const y = Number.isFinite(yn) && yn >= 1 && yn <= 9999 ? Math.floor(yn) : now.getFullYear();
+      const m = Number.isFinite(mn) && mn >= 1 && mn <= 12 ? Math.floor(mn) : now.getMonth() + 1;
+      const r = await fetch(
+        `${API}/reports/monthly?year=${y}&month=${m}`
+      );
+      if (!r.ok) throw new Error(`Report ${r.status}`);
+      const data = await r.json();
+      setMonthlyByCat(data.category_totals_for_chart || []);
+    } catch (e) {
+      setMonthlyByCat([]);
+      setMsg("Failed to load monthly report");
+    }
   }, [year, month]);
 
   const loadTrend = useCallback(async () => {
