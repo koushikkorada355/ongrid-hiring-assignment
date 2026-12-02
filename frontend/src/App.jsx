@@ -47,8 +47,11 @@ function App() {
   }, [page, perPage]);
 
   const loadMonthlyReport = useCallback(async () => {
+    const now = new Date();
+    const y = Number.isFinite(year) && year >= 1 && year <= 9999 ? Math.floor(year) : now.getFullYear();
+    const m = month >= 1 && month <= 12 ? Math.floor(month) : now.getMonth() + 1;
     const r = await fetch(
-      `${API}/reports/monthly?year=${year}&month=${month}`
+      `${API}/reports/monthly?year=${y}&month=${m}`
     );
     const data = await r.json();
     setMonthlyByCat(data.category_totals_for_chart || []);
@@ -231,7 +234,10 @@ function App() {
             <input
               type="number"
               value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setYear(Number.isFinite(v) && v >= 1 && v <= 9999 ? Math.floor(v) : new Date().getFullYear());
+              }}
             />
           </div>
           <div>
@@ -241,7 +247,10 @@ function App() {
               min={1}
               max={12}
               value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setMonth(v >= 1 && v <= 12 ? Math.floor(v) : new Date().getMonth() + 1);
+              }}
             />
           </div>
         </div>

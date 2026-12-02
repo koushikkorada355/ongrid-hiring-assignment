@@ -136,8 +136,13 @@ def create_app():
             year = today.year
         if month is None:
             month = today.month
+        if not (1 <= month <= 12) or not (1 <= year <= 9999):
+            return jsonify({"error": "invalid year or month"}), 400
+        try:
+            last_day = monthrange(year, month)[1]
+        except Exception:
+            return jsonify({"error": "invalid year or month"}), 400
         start = date(year, month, 1)
-        last_day = monthrange(year, month)[1]
         end = date(year, month, last_day)
         active = Expense.query.filter(
             Expense.expense_date >= start,

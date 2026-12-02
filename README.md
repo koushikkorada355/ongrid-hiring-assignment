@@ -82,7 +82,7 @@ Frontend (`frontend/src/App.jsx`):
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost (FIXED §12)
 - F7 no empty-category guard (`Number("")===0`) (FIXED §13)
 - F8 form reset only 2/4 fields (FIXED §14)
-- F9 year/month `0` → backend 500
+- F9 year/month `0` → backend 500 (FIXED §15)
 
 ## 3. Bug 1 — Fixed: Wrong pagination offset ✅ (verify now, next bug on your go)
 
@@ -617,9 +617,70 @@ Verified live: `POST 201 id 35 → DELETE → total back to 2`, `frontend 200` r
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F9 (year/month `0` handling).
+Status: ✅ fixed + live-verified.
 
-## 15. Video submission guide (Loom, camera ON)
+## 15. Bug F9 — Fixed: Year/month 0 crashes monthly report ✅
+
+**Files:** `frontend/src/App.jsx:49-55,233-250`, `backend/app.py:135-145`
+
+**Before:**
+```js
+// frontend — clearing the input sends 0
+onChange={(e) => setYear(Number(e.target.value))}   // "" → 0
+onChange={(e) => setMonth(Number(e.target.value))}   // "" → 0
+fetch(`${API}/reports/monthly?year=${year}&month=${month}`)  // year=0&month=0
+```
+```python
+# backend — no range check
+start = date(year, month, 1)          # date(0,0,1) → ValueError 500
+last_day = monthrange(year, month)[1] # month=13 → ValueError 500
+```
+
+**After:**
+```js
+// frontend — clamp + fallback to current date, sanitize before fetch
+const y = Number.isFinite(year) && year >= 1 && year <= 9999 ? Math.floor(year) : now.getFullYear();
+const m = month >= 1 && month <= 12 ? Math.floor(month) : now.getMonth() + 1;
+onChange year: v>=1&&v<=9999 ? floor(v) : currentYear
+onChange month: v>=1&&v<=12 ? floor(v) : currentMonth
+```
+```python
+# backend — 400 instead of 500 debug HTML
+if not (1 <= month <= 12) or not (1 <= year <= 9999):
+    return jsonify({"error": "invalid year or month"}), 400
+try:
+    last_day = monthrange(year, month)[1]
+except Exception:
+    return jsonify({"error": "invalid year or month"}), 400
+```
+
+**Why:** number inputs emit `""` when cleared → `Number("") === 0`. Old code forwarded `0` and the backend built `date(0,0,1)` → `500 + Werkzeug debugger HTML`. Now the UI can never send `0` (falls back to current year/month) and direct API abuse gets a clean `400`.
+
+**How I found it:**
+1. Read `loadMonthlyReport()` (raw `year/month` in URL) + `onChange` (`Number(...)` with no guard) vs `report_monthly()` (`date(year,month,1)` with no guard).
+2. Live proof before fix: `GET /reports/monthly?year=0&month=0 → 500 month must be in 1..12`, `?month=13 → 500`.
+3. Fixed both sides, rebuilt: `docker compose up --build -d`.
+
+**Verify (run now):**
+```bash
+curl -s -o /dev/null -w "0/0:%{http_code}\n" "http://127.0.0.1:5001/api/reports/monthly?year=0&month=0"
+curl -s "http://127.0.0.1:5001/api/reports/monthly?year=0&month=0"
+# → 400 {"error":"invalid year or month"} (was 500)
+curl -s -o /dev/null -w "13:%{http_code}\n" "http://127.0.0.1:5001/api/reports/monthly?year=2026&month=13"
+curl -s -o /dev/null -w "valid:%{http_code}\n" "http://127.0.0.1:5001/api/reports/monthly?year=2026&month=12"
+# → 400, 200; open UI → clear Year/Month → falls back to current, no 500
+```
+
+Verified live: `0/0 → 400`, `month 13 → 400`, `valid → 200`, `frontend 200` rebuilt clean.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Remaining: B7 (general 500 guards), B8 (DECIMAL), B9 (orphan blank category) — tell me which `next`.
+
+## 16. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
