@@ -63,8 +63,8 @@ curl -s http://127.0.0.1:5173/ -o /dev/null -w "%{http_code}\n"
 ## 2. Bug list (audit, live-verified)
 
 Backend (`backend/app.py`, `models.py`, `schema.sql`):
-- B1 pagination offset wrong (FIXED below)
-- B2 soft-deleted rows still listed/counted
+- B1 pagination offset wrong (FIXED §3)
+- B2 soft-deleted rows still listed/counted (FIXED §4)
 - B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports)
 - B4 delete category → `IntegrityError 1048 category_id cannot be null`
 - B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL`
@@ -119,9 +119,49 @@ curl -s "http://127.0.0.1:5001/api/expenses?page=2&per_page=2" | python3 -c "imp
 git diff -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix B2 (soft-delete filter).
+Status: ✅ fixed + live-verified.
 
-## 4. Video submission guide (Loom, camera ON)
+## 4. Bug 2 — Fixed: Soft-deleted expenses still listed & counted ✅
+
+**File:** `backend/app.py:56,58` in `list_expenses()`
+
+**Before:**
+```python
+q = Expense.query
+rows = q.order_by(...).offset(offset).limit(per_page).all()
+total = Expense.query.count()
+```
+
+**After:**
+```python
+q = Expense.query.filter(Expense.is_deleted == 0)
+rows = q.order_by(...).offset(offset).limit(per_page).all()
+total = Expense.query.filter(Expense.is_deleted == 0).count()
+```
+
+**Why:** `DELETE /api/expenses/<id>` is a soft delete (`is_deleted=1`, `app.py:115`). The list endpoint and `total` ignored that flag, while the reports endpoints (`/api/reports/monthly`, `/monthly-trend`) already filtered `is_deleted == 0`. So deleted rows kept showing in the table and pagination totals never dropped.
+
+**How I found it:**
+1. Read `delete_expense()` (sets `is_deleted=1`) vs `list_expenses()` (no filter) vs `report_monthly()` (has filter) — inconsistent.
+2. Live proof before fix: created expense, `GET total:4`, `DELETE → 200`, `GET total:4` again (should be 3), deleted id still returned.
+3. Fixed, rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+# create 2, delete 1, total must drop by 1 and id must disappear
+curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=50" | python3 -m json.tool
+```
+
+Verified live: `before total:4 ids:[2,3,17,18]` → `DELETE 18 → 200` → `after total:3 ids:[2,3,17]` → PASS. Test rows cleaned after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B3 (amount validation).
+
+## 5. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
