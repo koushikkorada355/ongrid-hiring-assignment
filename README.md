@@ -72,6 +72,14 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML (FIXED §17)
 - B8 `amount VARCHAR(32)` should be `DECIMAL` (FIXED §18)
 - B9 orphan `category_id=None` → blank `""` chart entry (FIXED §16)
+- B10 category name >128 chars → 500 DataError (FIXED §19)
+- B11 amount >99999999.99 → 500 Out of range (FIXED §19)
+- B12 dust amount 0.001 → stored as 0.00 (FIXED §19)
+- B13 float category_id 2.5 silently truncated to 2 (FIXED §19)
+- B14 malformed/empty JSON body → HTML 400/415 (FIXED §19)
+- B15 description >512 silently truncated (FIXED §19)
+- B16 future/ancient expense dates accepted (FIXED §19)
+- B17 `?year=abc` silently falls back to current (FIXED §19)
 
 Frontend (`frontend/src/App.jsx`):
 - F1 `data.monthly_series` vs API `trend_rows` → trend always errors (FIXED §8)
@@ -83,6 +91,11 @@ Frontend (`frontend/src/App.jsx`):
 - F7 no empty-category guard (`Number("")===0`) (FIXED §13)
 - F8 form reset only 2/4 fields (FIXED §14)
 - F9 year/month `0` → backend 500 (FIXED §15)
+- F10 loaders without try/catch → blank UI on failure (FIXED §19)
+- F11 delete errors silently ignored (FIXED §19)
+- F12 stale page after deletes (FIXED §19)
+- F13 UTC default date off-by-one near midnight (FIXED §19)
+- SEC debug=True + open CORS in committed code (FIXED §19)
 
 ## 3. Bug 1 — Fixed: Wrong pagination offset ✅ (verify now, next bug on your go)
 
@@ -869,9 +882,38 @@ Verified live: `12.345 → 12.35`, `0.1 → 0.10`, `monthly Chicken 200.0/Mutton
 git diff HEAD -- backend/app.py backend/models.py backend/schema.sql
 ```
 
-Status: ✅ fixed + live-verified. **All 18 bugs done.**
+Status: ✅ fixed + live-verified. **All 18 round-1 bugs done.**
 
-## 19. Video submission guide (Loom, camera ON)
+## 19. Round 2 — Edge-case sweep (13 issues, one commit each) ✅
+
+Second audit after the first 18 fixes: re-read every file + live fuzzing. Each item was reproduced live, fixed in its own commit, and verified.
+
+Backend:
+- **B10** category name >128 → `500 DataError 1406` → now `400 name too long`, UI `maxLength={128}`. Verified: 200 chars → 400 (was 500), 128 → 201.
+- **B11** amount >99999999.99 → `500 DataError 1264 Out of range` → now `400 invalid amount`. Verified: huge → 400 (was 500), max → 201.
+- **B12** amount `0.001` → stored as `0.00` → now `400` when `round(amt,2) <= 0`. Verified: 0.001/0.004 → 400 (were 201 as 0.00), 0.01 → 201.
+- **B13** float `category_id: 2.5` silently filed under category 2 → now strict int/digit-string only, `400` otherwise. Verified: 2.5/'2.5' → 400 (were 201), 2/'2' → 201.
+- **B14** garbage/empty/array JSON body → HTML 400/415 → now `400 {"error":"invalid json"}` via `get_json(silent=True)` + dict check in both POST handlers. Verified: all three → JSON 400.
+- **B15** description >512 silently cut → now `400 description too long` + UI `maxLength={512}` (512 still → 201). Verified live.
+- **B16** year 1800 / 2035 accepted → now `400 expense_date out of range` outside `1900-01-01..today+366d`. Verified: 1800/1899/2035 → 400, today → 201.
+- **B17** `?year=abc` silently returned current month (200) while `year=0` gave 400 → now provided-but-unparseable params → `400`. Verified: abc/empty → 400, omitted/valid → 200.
+
+Frontend:
+- **F10** `loadCategories/loadExpenses/loadMonthlyReport` had no try/catch (only `loadTrend` did) → backend down = unhandled rejection, blank UI. Now try/catch + `r.ok` checks with safe defaults + message. Verified: rebuild 200, normal loads unchanged.
+- **F11** `removeExpense` refreshed unconditionally → 404 looked like success. Now checks `r.ok`, shows server message, reloads only on success. Verified: rebuild 200.
+- **F12** deleting down to fewer pages left a dead `Page 3 / 1`. New effect clamps `page` to `maxPage` on total change. Verified: logic table + rebuild 200.
+- **F13** empty Date defaulted via UTC `toISOString()` → wrong day near local midnight. New `toLocalISODate()` helper from wall-clock parts. Verified: rebuild 200.
+
+Hardening:
+- **SEC** `debug=True` (leaked tracebacks) + `CORS(app)` open to all + fixed port → now `FLASK_DEBUG`/`PORT` env-driven (debug off by default), CORS scoped to Vite origins (overridable via `CORS_ORIGINS`). Verified: `Debug mode: off`, ACAO present for localhost:5173, absent for evil origin, api+frontend 200.
+
+**Diffs for this round (upload these):**
+```bash
+git log --oneline 7b0c139..HEAD   # 13 one-bug commits
+git diff 7b0c139..HEAD --stat
+```
+
+## 20. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
