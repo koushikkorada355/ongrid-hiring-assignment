@@ -59,9 +59,9 @@ function App() {
     try {
       const r = await fetch(`${API}/reports/monthly-trend`);
       const data = await r.json();
-      const series = data.monthly_series.map((row) => ({
-        month: row.month,
-        total: row.total,
+      const series = (data.trend_rows || []).map((row) => ({
+        period: row.period,
+        spend: row.spend,
       }));
       setTrendData(series);
     } catch (e) {

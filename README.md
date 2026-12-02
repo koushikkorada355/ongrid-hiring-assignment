@@ -74,8 +74,8 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B9 orphan `category_id=None` → blank `""` chart entry
 
 Frontend (`frontend/src/App.jsx`):
-- F1 `data.monthly_series` vs API `trend_rows` → trend always errors
-- F2 map `{month,total}` vs `{period,spend}`
+- F1 `data.monthly_series` vs API `trend_rows` → trend always errors (FIXED §8)
+- F2 map `{month,total}` vs `{period,spend}` (FIXED §8 — same contract fix)
 - F3 `XAxis month` / `Bar total` vs `period` / `spend`
 - F4 monthly `Bar value` vs `{name,amt}` → invisible bars
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat
@@ -324,9 +324,53 @@ Verified live: `created 22 → del1 200 {ok:true} → del2 404 {error:already de
 git diff HEAD -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix the first frontend bug F1 (trend `monthly_series` vs `trend_rows`).
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F3 (trend chart `month/total` vs `period/spend` keys).
 
-## 8. Video submission guide (Loom, camera ON)
+## 8. Bug F1+F2 — Fixed: Trend uses wrong API key + wrong fields ✅
+
+**File:** `frontend/src/App.jsx:62-65` in `loadTrend()`
+
+**Before:**
+```js
+const series = data.monthly_series.map((row) => ({
+  month: row.month,
+  total: row.total,
+}));
+```
+
+**After:**
+```js
+const series = (data.trend_rows || []).map((row) => ({
+  period: row.period,
+  spend: row.spend,
+}));
+```
+
+**Why:** backend `GET /api/reports/monthly-trend` returns `{"trend_rows": [{period, spend}]}` (`app.py:172,181`). Frontend read `data.monthly_series` (undefined) → `TypeError: Cannot read properties of undefined (reading 'map')` → caught → `chartError` set → trend section always shows error, never data. Field names also mismatched (`month/total` vs `period/spend`). The `|| []` guard means an empty/missing payload renders empty chart instead of crashing.
+
+**How I found it:**
+1. Compared `app.py:181 jsonify({"trend_rows": buckets})` vs `App.jsx:62 data.monthly_series` — contract mismatch.
+2. Live proof: `curl /api/reports/monthly-trend → 200 {"trend_rows": 6 rows}`, but UI trend box showed `chartError` (TypeError). Mapping check: `trend_rows[0] = {period:"2026-07", spend:0}` has no `month/total`.
+3. Fixed, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+curl -s http://127.0.0.1:5001/api/reports/monthly-trend | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d['trend_rows']), d['trend_rows'][:2])"
+# → 6 rows with period/spend
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5173/
+# → 200, no trend TypeError in console; trendData now [{period, spend}]
+```
+
+Verified live: `trend_rows: 6`, mapped `[{period:2026-07, spend:0}, ...]`, frontend `200`, Vite rebuilt clean. Note: chart `XAxis dataKey="month"` / `Bar dataKey="total"` still expect old names (F3) — bars/labels stay blank until next fix, but the crash is gone.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F3 (trend chart keys).
+
+## 9. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
