@@ -20,4 +20,4 @@ Setup details are intentionally minimal — get the backend and frontend running
 - **backend/** — Flask application  
 - **frontend/** — React application  
 
-Setup the database and environment variables to connect.
+Setup the database and environment variables to connect.# ongrid-hiring-assignment
