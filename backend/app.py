@@ -51,8 +51,13 @@ def create_app():
 
     @app.route("/api/expenses", methods=["GET"])
     def list_expenses():
-        page = int(request.args.get("page", 1))
-        per_page = min(int(request.args.get("per_page", 10)), 50)
+        try:
+            page = int(request.args.get("page", 1))
+            per_page = int(request.args.get("per_page", 10))
+        except (TypeError, ValueError):
+            return jsonify({"error": "invalid pagination"}), 400
+        if page < 1 or per_page < 1 or per_page > 50:
+            return jsonify({"error": "invalid pagination"}), 400
         offset = (page - 1) * per_page
         q = Expense.query.filter(Expense.is_deleted == 0)
         rows = q.order_by(Expense.expense_date.desc(), Expense.id.desc()).offset(offset).limit(per_page).all()
@@ -93,13 +98,23 @@ def create_app():
             return jsonify({"error": "invalid amount"}), 400
         if not math.isfinite(amt) or amt <= 0:
             return jsonify({"error": "invalid amount"}), 400
-        if not Category.query.get(int(category_id)):
+        try:
+            cid = int(category_id)
+        except (TypeError, ValueError):
             return jsonify({"error": "invalid category"}), 400
+        if isinstance(category_id, bool) or not Category.query.get(cid):
+            return jsonify({"error": "invalid category"}), 400
+        if not isinstance(expense_date, str):
+            return jsonify({"error": "invalid expense_date"}), 400
+        try:
+            parsed_date = datetime.strptime(expense_date[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            return jsonify({"error": "invalid expense_date"}), 400
         e = Expense(
-            category_id=int(category_id),
+            category_id=cid,
             amount=str(amt),
             description=str(description)[:512],
-            expense_date=datetime.strptime(expense_date[:10], "%Y-%m-%d").date(),
+            expense_date=parsed_date,
         )
         db.session.add(e)
         db.session.commit()
@@ -153,10 +168,14 @@ def create_app():
         for e in active:
             if e.category_id is None:
                 continue
+            try:
+                amt = float(e.amount)
+            except (TypeError, ValueError):
+                continue
             key = e.category_id
             if key not in by_cat:
                 by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "", "total": 0.0}
-            by_cat[key]["total"] += float(e.amount)
+            by_cat[key]["total"] += amt
         series = [
             {"category_name": v["category_name"], "total": v["total"]}
             for v in by_cat.values()
@@ -185,7 +204,12 @@ def create_app():
                 Expense.expense_date <= ed,
                 Expense.is_deleted == 0,
             ).all()
-            s = sum(float(x.amount) for x in rows)
+            s = 0.0
+            for x in rows:
+                try:
+                    s += float(x.amount)
+                except (TypeError, ValueError):
+                    continue
             buckets.append({"period": f"{y}-{m:02d}", "spend": s})
         return jsonify({"trend_rows": buckets})
 

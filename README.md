@@ -69,7 +69,7 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B4 delete category → `IntegrityError 1048 category_id cannot be null` (FIXED §6)
 - B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL` (FIXED §6 — same FK fix)
 - B6 double-delete returns `200 ok` instead of `404 already deleted` (FIXED §7)
-- B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML
+- B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML (FIXED §17)
 - B8 `amount VARCHAR(32)` should be `DECIMAL`
 - B9 orphan `category_id=None` → blank `""` chart entry (FIXED §16)
 
@@ -739,9 +739,76 @@ Verified live: `orphan 42 active → chart still [Chicken, Mutton], blank False 
 git diff HEAD -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Remaining: B7, B8 — tell me which `next`.
+Status: ✅ fixed + live-verified. Remaining: B8 (DECIMAL) — tell me `next` or lock here for video.
 
-## 17. Video submission guide (Loom, camera ON)
+## 17. Bug B7 — Fixed: Invalid inputs return 400, never 500 debug HTML ✅
+
+**File:** `backend/app.py` — `list_expenses`, `create_expense`, both reports
+
+**Before:**
+```python
+page = int(request.args.get("page", 1))            # ?page=abc → 500 ValueError
+per_page = min(int(request.args.get("per_page", 10)), 50)  # ?per_page=abc → 500; 0/-1/999 accepted
+if not Category.query.get(int(category_id)):       # "abc"/True → 500
+expense_date=datetime.strptime(expense_date[:10], ...)  # garbage/non-string → 500
+by_cat[key]["total"] += float(e.amount)             # legacy "" / "abc" row → 500, both reports
+s = sum(float(x.amount) for x in rows)             # same, trend
+```
+
+**After:**
+```python
+# pagination: 400 invalid pagination (non-int, <1, per_page>50)
+try:
+    page = int(request.args.get("page", 1))
+    per_page = int(request.args.get("per_page", 10))
+except (TypeError, ValueError):
+    return jsonify({"error": "invalid pagination"}), 400
+if page < 1 or per_page < 1 or per_page > 50:
+    return jsonify({"error": "invalid pagination"}), 400
+# category: 400 invalid category (non-int, bool, missing)
+try:
+    cid = int(category_id)
+except (TypeError, ValueError):
+    return jsonify({"error": "invalid category"}), 400
+if isinstance(category_id, bool) or not Category.query.get(cid): ...
+# date: 400 invalid expense_date (non-string, bad format)
+if not isinstance(expense_date, str): ... 400
+try:
+    parsed_date = datetime.strptime(expense_date[:10], "%Y-%m-%d").date()
+except (ValueError, TypeError): ... 400
+# reports: skip unparseable legacy amounts instead of 500
+try:
+    amt = float(e.amount)
+except (TypeError, ValueError):
+    continue
+```
+
+**Why:** every `int()`/`strptime()`/`float()` sat on raw user or legacy-DB input with no guard, and the app runs `debug=True`, so each failure leaked a Werkzeug HTML stacktrace (with `SECRET`) instead of a JSON error. Now all four surfaces return JSON `400`s and reports are immune to pre-B3 bad rows.
+
+**How I found it:**
+1. Read each handler — raw casts on query/body params, no `try`.
+2. Live proof before fix: `?page=abc → 500`, `category_id "abc" → 500`, `date "not-a-date" → 500`, legacy `amount "" → reports 500` (hit during B1–B3 testing).
+3. Fixed, rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+for q in "page=abc" "per_page=abc" "page=0" "per_page=0" "per_page=999"; do echo -n "$q: "; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:5001/api/expenses?$q"; done
+# → all 400 (was 500)
+curl -s -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d '{"category_id":"abc","amount":"10","description":"x","expense_date":"2026-12-02"}'
+# → 400 invalid category (was 500); date garbage/number → 400 invalid expense_date (was 500)
+# legacy "": insert amount '' active → GET /reports/monthly,trend → 200 (was 500), row skipped
+```
+
+Verified live: all 13 probes → `400 JSON, no debugger HTML` except valid `201`; legacy bad row → reports `200` (skipped); rows cleaned after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Remaining: B8 (DECIMAL) — tell me `next` or lock here for video.
+
+## 18. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
