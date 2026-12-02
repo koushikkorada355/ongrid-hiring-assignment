@@ -121,6 +121,8 @@ def create_app():
         e = Expense.query.get(eid)
         if not e:
             return jsonify({"error": "not found"}), 404
+        if e.is_deleted == 1:
+            return jsonify({"error": "already deleted"}), 404
         e.is_deleted = 1
         db.session.commit()
         return jsonify({"ok": True})

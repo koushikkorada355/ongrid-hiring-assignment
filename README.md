@@ -68,7 +68,7 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports) (FIXED §5)
 - B4 delete category → `IntegrityError 1048 category_id cannot be null` (FIXED §6)
 - B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL` (FIXED §6 — same FK fix)
-- B6 double-delete returns `200 ok` instead of `404 already deleted`
+- B6 double-delete returns `200 ok` instead of `404 already deleted` (FIXED §7)
 - B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML
 - B8 `amount VARCHAR(32)` should be `DECIMAL`
 - B9 orphan `category_id=None` → blank `""` chart entry
@@ -274,9 +274,59 @@ Verified live: `POST cat → 201 id 5`, `POST exp → 201 id 21`, `DELETE cat 5 
 git diff HEAD -- backend/app.py backend/models.py backend/schema.sql
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix B6 (double-delete).
+Status: ✅ fixed + live-verified.
 
-## 7. Video submission guide (Loom, camera ON)
+## 7. Bug 6 — Fixed: Double-delete returns 200 instead of 404 ✅
+
+**File:** `backend/app.py:120-126` in `delete_expense()`
+
+**Before:**
+```python
+e = Expense.query.get(eid)
+if not e:
+    return jsonify({"error": "not found"}), 404
+e.is_deleted = 1
+db.session.commit()
+return jsonify({"ok": True})
+```
+
+**After:**
+```python
+e = Expense.query.get(eid)
+if not e:
+    return jsonify({"error": "not found"}), 404
+if e.is_deleted == 1:
+    return jsonify({"error": "already deleted"}), 404
+e.is_deleted = 1
+db.session.commit()
+return jsonify({"ok": True})
+```
+
+**Why:** delete is a soft delete. Without the guard, pressing Delete twice (or retrying after a timeout) silently returned `200 ok`, so the UI and API callers couldn't tell the second delete was a no-op. Now: first `DELETE → 200 {ok:true}`, second `→ 404 {error:"already deleted"}`, missing id `→ 404 {error:"not found"}`.
+
+**How I found it:**
+1. Read `delete_expense()` — no `is_deleted` check, unconditional `e.is_deleted = 1`.
+2. Live proof before fix: `DELETE /expenses/16 → 200`, `DELETE /expenses/16 again → 200` (should be 404).
+3. Fixed (2-line guard), rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+EID=$(curl -s -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d "{\"category_id\":$(curl -s http://127.0.0.1:5001/api/categories | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['id'])"),\"amount\":\"9.99\",\"description\":\"b6\",\"expense_date\":\"2026-12-02\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+curl -s -X DELETE http://127.0.0.1:5001/api/expenses/$EID
+curl -s -X DELETE http://127.0.0.1:5001/api/expenses/$EID
+# → 200 then 404 already deleted
+```
+
+Verified live: `created 22 → del1 200 {ok:true} → del2 404 {error:already deleted} → missing 404 {not found} → list total excludes it`. Test row cleaned after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix the first frontend bug F1 (trend `monthly_series` vs `trend_rows`).
+
+## 8. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
