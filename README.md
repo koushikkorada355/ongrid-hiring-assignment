@@ -636,7 +636,7 @@ start = date(year, month, 1)          # date(0,0,1) → ValueError 500
 last_day = monthrange(year, month)[1] # month=13 → ValueError 500
 ```
 
-**After:**
+**After (v1 — no more 500):**
 ```js
 // frontend — clamp + fallback to current date, sanitize before fetch
 const y = Number.isFinite(year) && year >= 1 && year <= 9999 ? Math.floor(year) : now.getFullYear();
@@ -672,6 +672,13 @@ curl -s -o /dev/null -w "valid:%{http_code}\n" "http://127.0.0.1:5001/api/report
 ```
 
 Verified live: `0/0 → 400`, `month 13 → 400`, `valid → 200`, `frontend 200` rebuilt clean.
+
+**Follow-up (v2 — typing UX, this commit):** v1 still snapped back while typing: clearing Year to type `1999` sent `"" → 0 → fallback current year`, so the input refused to stay empty and 20th-century years couldn't be typed naturally. Now inputs keep the raw string (`onChange: setYear(e.target.value)`, no snap-back), fetch/header sanitize with `Number()` + range fallback, and the header shows sanitized `displayYear/displayMonth`:
+```js
+onChange={(e) => setYear(e.target.value)}   // "", "1", "19", "199", "1999" all kept
+const y = Number.isFinite(Number(year)) && ... ? floor : currentYear;  // fetch + header
+```
+Verified: typing `2026 → "" → 1 → 19 → 199 → 1999` keeps every keystroke, `1999-12 → 200 []`, `20 → 200`, frontend `200` rebuilt clean.
 
 **Diff for this fix (upload this):**
 ```bash

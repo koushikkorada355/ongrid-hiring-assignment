@@ -48,8 +48,10 @@ function App() {
 
   const loadMonthlyReport = useCallback(async () => {
     const now = new Date();
-    const y = Number.isFinite(year) && year >= 1 && year <= 9999 ? Math.floor(year) : now.getFullYear();
-    const m = month >= 1 && month <= 12 ? Math.floor(month) : now.getMonth() + 1;
+    const yn = Number(year);
+    const mn = Number(month);
+    const y = Number.isFinite(yn) && yn >= 1 && yn <= 9999 ? Math.floor(yn) : now.getFullYear();
+    const m = Number.isFinite(mn) && mn >= 1 && mn <= 12 ? Math.floor(mn) : now.getMonth() + 1;
     const r = await fetch(
       `${API}/reports/monthly?year=${y}&month=${m}`
     );
@@ -143,6 +145,12 @@ function App() {
   const pageTotal = expenses.reduce((a, e) => a + (parseFloat(e.amount) || 0), 0);
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
+  const _yn = Number(year);
+  const _mn = Number(month);
+  const nowYM = new Date();
+  const displayYear = Number.isFinite(_yn) && _yn >= 1 && _yn <= 9999 ? Math.floor(_yn) : nowYM.getFullYear();
+  const displayMonth = Number.isFinite(_mn) && _mn >= 1 && _mn <= 12 ? Math.floor(_mn) : nowYM.getMonth() + 1;
+
   return (
     <>
       <h1>Personal expense tracker</h1>
@@ -227,17 +235,14 @@ function App() {
       </div>
 
       <div className="card">
-        <h2>Reporting — {year}-{String(month).padStart(2, "0")}</h2>
+        <h2>Reporting — {displayYear}-{String(displayMonth).padStart(2, "0")}</h2>
         <div className="row">
           <div>
             <label>Year</label>
             <input
               type="number"
               value={year}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setYear(Number.isFinite(v) && v >= 1 && v <= 9999 ? Math.floor(v) : new Date().getFullYear());
-              }}
+              onChange={(e) => setYear(e.target.value)}
             />
           </div>
           <div>
@@ -247,10 +252,7 @@ function App() {
               min={1}
               max={12}
               value={month}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setMonth(v >= 1 && v <= 12 ? Math.floor(v) : new Date().getMonth() + 1);
-              }}
+              onChange={(e) => setMonth(e.target.value)}
             />
           </div>
         </div>
