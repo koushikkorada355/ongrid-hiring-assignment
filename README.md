@@ -66,8 +66,8 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B1 pagination offset wrong (FIXED §3)
 - B2 soft-deleted rows still listed/counted (FIXED §4)
 - B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports) (FIXED §5)
-- B4 delete category → `IntegrityError 1048 category_id cannot be null`
-- B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL`
+- B4 delete category → `IntegrityError 1048 category_id cannot be null` (FIXED §6)
+- B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL` (FIXED §6 — same FK fix)
 - B6 double-delete returns `200 ok` instead of `404 already deleted`
 - B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML
 - B8 `amount VARCHAR(32)` should be `DECIMAL`
@@ -209,9 +209,74 @@ Verified live: `abc/-5/0/""/bool/NaN/Infinity → 400`, `12.50/12.5 → 201`, `r
 git diff HEAD -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix B4 (category-delete FK).
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B6 (double-delete).
 
-## 6. Video submission guide (Loom, camera ON)
+## 6. Bug 4 — Fixed: Delete category crashes with FK IntegrityError ✅ (+ B5 schema)
+
+**Files:** `backend/app.py:47`, `backend/models.py:17`, `backend/schema.sql:12,18`
+
+**Before:**
+```python
+# app.py
+Expense.query.filter_by(category_id=cid).update({"is_deleted": 1})
+db.session.delete(c)   # SQLAlchemy nullifies children → UPDATE expense SET category_id=None
+```
+```python
+# models.py
+category_id = db.Column(db.Integer, db.ForeignKey("category.id"), nullable=False)
+```
+```sql
+-- schema.sql
+category_id INT NOT NULL,
+FOREIGN KEY (category_id) REFERENCES category(id)   -- no ON DELETE
+```
+
+**After:**
+```python
+# app.py — soft-delete + detach in one update
+Expense.query.filter_by(category_id=cid).update({"is_deleted": 1, "category_id": None})
+db.session.delete(c)
+```
+```python
+# models.py
+category_id = db.Column(db.Integer, db.ForeignKey("category.id", ondelete="SET NULL"), nullable=True)
+```
+```sql
+-- schema.sql — fresh DB init matches the model
+category_id INT NULL,
+FOREIGN KEY (category_id) REFERENCES category(id) ON DELETE SET NULL
+```
+
+**Why:** deleting a parent `Category` makes SQLAlchemy nullify child `expense.category_id`. With `NOT NULL` + plain FK that `UPDATE ... SET category_id=None` → `500 IntegrityError 1048`. Reports already exclude `is_deleted==0`, so soft-deleting + detaching keeps charts clean with no blank `""` entry.
+
+**How I found it:**
+1. Live `DELETE /api/categories/4 → 500 sqlalchemy.exc.IntegrityError (1048, "Column 'category_id' cannot be null") [SQL: UPDATE expense SET category_id=None ...]`.
+2. Compared `models.py` (`nullable=False`), `schema.sql` (`INT NOT NULL`, no `ON DELETE`), and `SHOW CREATE TABLE expense` (`expense_ibfk_1`, no `ON DELETE`).
+3. Fixed code + schema, rebuilt, migrated live DB (existing volume isn't migrated by `create_all`):
+```sql
+ALTER TABLE expense_tracker.expense DROP FOREIGN KEY expense_ibfk_1;
+ALTER TABLE expense_tracker.expense MODIFY COLUMN category_id INT NULL;
+ALTER TABLE expense_tracker.expense ADD CONSTRAINT expense_ibfk_1 FOREIGN KEY (category_id) REFERENCES expense_tracker.category(id) ON DELETE SET NULL;
+```
+
+**Verify (run now):**
+```bash
+CID=$(curl -s -X POST http://127.0.0.1:5001/api/categories -H "Content-Type: application/json" -d '{"name":"B4Temp"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+EID=$(curl -s -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d "{\"category_id\":$CID,\"amount\":\"25.00\",\"description\":\"b4\",\"expense_date\":\"2026-12-02\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+curl -s -X DELETE http://127.0.0.1:5001/api/categories/$CID
+# → {"ok":true} (was 500); expense row becomes category_id=NULL, is_deleted=1
+```
+
+Verified live: `POST cat → 201 id 5`, `POST exp → 201 id 21`, `DELETE cat 5 → 200 {ok:true}`, row `21 → NULL/1`, `GET /expenses total:2` excludes it, `DELETE missing → 404`. Test rows cleaned after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py backend/models.py backend/schema.sql
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B6 (double-delete).
+
+## 7. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 

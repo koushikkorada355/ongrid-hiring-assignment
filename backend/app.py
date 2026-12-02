@@ -44,7 +44,7 @@ def create_app():
         c = Category.query.get(cid)
         if not c:
             return jsonify({"error": "not found"}), 404
-        Expense.query.filter_by(category_id=cid).update({"is_deleted": 1})
+        Expense.query.filter_by(category_id=cid).update({"is_deleted": 1, "category_id": None})
         db.session.delete(c)
         db.session.commit()
         return jsonify({"ok": True})
