@@ -20,4 +20,123 @@ Setup details are intentionally minimal — get the backend and frontend running
 - **backend/** — Flask application  
 - **frontend/** — React application  
 
-Setup the database and environment variables to connect.# ongrid-hiring-assignment
+Setup the database and environment variables to connect.
+
+---
+
+# My Submission — Docker Setup + Bug Fixes (fixing one-by-one)
+
+> Approach: fix **one bug at a time**, verify live with `curl` + UI, then move to next bug. This README is updated after each fix.
+
+## 1. Project up and running (infra changes)
+
+I did **not** change app logic to get it running — only Docker wiring:
+
+- `docker-compose.yml` (new): `mysql:8.0` + `backend` + `frontend`, healthcheck, `mysql_data` volume, `schema.sql` as init script.
+- `backend/Dockerfile` (new): `python:3.11-slim`, `pip install -r requirements.txt cryptography` (needed for MySQL 8 `caching_sha2_password`), wait-for-mysql then `python app.py`.
+- `frontend/Dockerfile` (new): `node:20-alpine`, `npm install`, `npm run dev -- --host 0.0.0.0 --port 5173`.
+- `frontend/vite.config.js` (1-line fix): `target: process.env.VITE_API_TARGET || "http://127.0.0.1:5001"` + `host: "0.0.0.0"` so Vite proxy works inside Docker (`backend:5001`) and locally (`127.0.0.1:5001`).
+
+To see exactly what was added for infra:
+
+```bash
+git log --oneline -5
+git show 5092044 --stat
+git diff c36b150..5092044 -- docker-compose.yml backend/Dockerfile frontend/Dockerfile frontend/vite.config.js
+```
+
+### Run it
+
+```bash
+docker compose up --build -d
+docker compose ps
+curl -s http://127.0.0.1:5001/api/categories
+curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=10"
+curl -s http://127.0.0.1:5001/api/reports/monthly-trend
+curl -s http://127.0.0.1:5173/ -o /dev/null -w "%{http_code}\n"
+```
+
+- Frontend: http://localhost:5173
+- Backend: http://localhost:5001/api/categories
+- MySQL: `localhost:3306`, `root/root`, db `expense_tracker`
+
+## 2. Bug list (audit, live-verified)
+
+Backend (`backend/app.py`, `models.py`, `schema.sql`):
+- B1 pagination offset wrong (FIXED below)
+- B2 soft-deleted rows still listed/counted
+- B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports)
+- B4 delete category → `IntegrityError 1048 category_id cannot be null`
+- B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL`
+- B6 double-delete returns `200 ok` instead of `404 already deleted`
+- B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML
+- B8 `amount VARCHAR(32)` should be `DECIMAL`
+- B9 orphan `category_id=None` → blank `""` chart entry
+
+Frontend (`frontend/src/App.jsx`):
+- F1 `data.monthly_series` vs API `trend_rows` → trend always errors
+- F2 map `{month,total}` vs `{period,spend}`
+- F3 `XAxis month` / `Bar total` vs `period` / `spend`
+- F4 monthly `Bar value` vs `{name,amt}` → invisible bars
+- F5 `reduce((a,e)=>a+e.amount,0)` string concat
+- F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost
+- F7 no empty-category guard (`Number("")===0`)
+- F8 form reset only 2/4 fields
+- F9 year/month `0` → backend 500
+
+## 3. Bug 1 — Fixed: Wrong pagination offset ✅ (verify now, next bug on your go)
+
+**File:** `backend/app.py:55`
+
+**Before:**
+```python
+offset = page * per_page
+```
+
+**After:**
+```python
+offset = (page - 1) * per_page
+```
+
+**Why:** pages are 1-indexed. Page 1 must skip 0 rows, page 2 must skip `per_page` rows. Old code skipped `per_page` rows on page 1, so first N records were never visible.
+
+**How I found it:**
+1. Read `list_expenses()` — `offset` looked suspicious.
+2. Live proof (before fix): `total:2, page:1, per_page:50 → items:[]`. After seeding 3 rows, `page=1&per_page=10` returned only 2 rows (first 10 skipped).
+3. Fixed, rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=10" | python3 -m json.tool
+# page 1 now returns items, total matches
+curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=2" | python3 -c "import sys,json;print([x['id'] for x in json.load(sys.stdin)['items']])"
+curl -s "http://127.0.0.1:5001/api/expenses?page=2&per_page=2" | python3 -c "import sys,json;print([x['id'] for x in json.load(sys.stdin)['items']])"
+# no overlap, no skip
+```
+
+**Unstaged diff for this fix (upload this):**
+```bash
+git diff -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B2 (soft-delete filter).
+
+## 4. Video submission guide (Loom, camera ON)
+
+Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
+
+Suggested 5–7 min script:
+1. (0:00-0:30, face) Intro: name, assignment goal, stack.
+2. (0:30-1:30, screen) Clone + `docker compose up`, show 3 containers healthy, open `localhost:5173` + `localhost:5001/api/categories`.
+3. (1:30-4:30, screen+code) Walk 5+ bugs: show `app.py:55` before/after, demo `curl` before/after for pagination, soft-delete `total` bug, `abc/-5` amount bug + 500 in reports, category-delete `IntegrityError`, frontend `monthly_series vs trend_rows` + `value vs amt` + `floor vs ceil` + string concat. Show `git diff` per fix.
+4. (4:30-5:30, screen) Final dashboard: add category + expenses, show pagination, monthly chart, 6-month trend matching reference screenshot.
+5. (5:30-6:00, face) What you learned, link repo + `git diff` output in form.
+
+Recording checklist:
+- [ ] `loom.com` → New → Screen + Camera, 720p+
+- [ ] Show terminal: `docker compose ps`, `curl` outputs
+- [ ] Show code diff: `git diff`
+- [ ] Show UI end-to-end matching Drive screenshot
+- [ ] Paste Loom link in form https://forms.gle/AK9U6VjnuDFRS7R36
+
+# ongrid-hiring-assignment
