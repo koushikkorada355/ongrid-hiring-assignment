@@ -11,6 +11,11 @@ import {
 
 const API = "/api";
 
+const toLocalISODate = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+
 function App() {
   const [categories, setCategories] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -135,9 +140,7 @@ function App() {
       setMsg("Please select a category");
       return;
     }
-    const dateStr =
-      form.expense_date ||
-      new Date().toISOString().slice(0, 10);
+    const dateStr = form.expense_date || toLocalISODate(new Date());
     const r = await fetch(`${API}/expenses`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
