@@ -151,6 +151,8 @@ def create_app():
         ).all()
         by_cat = {}
         for e in active:
+            if e.category_id is None:
+                continue
             key = e.category_id
             if key not in by_cat:
                 by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "", "total": 0.0}

@@ -71,7 +71,7 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B6 double-delete returns `200 ok` instead of `404 already deleted` (FIXED §7)
 - B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML
 - B8 `amount VARCHAR(32)` should be `DECIMAL`
-- B9 orphan `category_id=None` → blank `""` chart entry
+- B9 orphan `category_id=None` → blank `""` chart entry (FIXED §16)
 
 Frontend (`frontend/src/App.jsx`):
 - F1 `data.monthly_series` vs API `trend_rows` → trend always errors (FIXED §8)
@@ -678,9 +678,55 @@ Verified live: `0/0 → 400`, `month 13 → 400`, `valid → 200`, `frontend 200
 git diff HEAD -- frontend/src/App.jsx backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Remaining: B7 (general 500 guards), B8 (DECIMAL), B9 (orphan blank category) — tell me which `next`.
+Status: ✅ fixed + live-verified. Remaining: B7 (general 500 guards), B8 (DECIMAL) — tell me which `next`.
 
-## 16. Video submission guide (Loom, camera ON)
+## 16. Bug B9 — Fixed: Orphaned expenses as blank category in chart ✅
+
+**File:** `backend/app.py:153-156` in `report_monthly()`
+
+**Before:**
+```python
+for e in active:
+    key = e.category_id
+    if key not in by_cat:
+        by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "", "total": 0.0}
+```
+
+**After:**
+```python
+for e in active:
+    if e.category_id is None:
+        continue
+    key = e.category_id
+    if key not in by_cat:
+        ...
+```
+
+**Why:** since B4, deleting a category nullifies child `category_id`. If such a row ever stays active (`is_deleted=0`, e.g. legacy/manual DB row), it grouped under `key=None` with `category_name=""` → a blank `""` bar in the monthly chart. Skipping `NULL` keeps the chart to real categories; B4's soft-delete (`is_deleted=1`) already hides the normal path, this guards the edge path.
+
+**How I found it:**
+1. Read aggregation — `e.category.name if e.category else ""` produces `""` exactly for orphans.
+2. Live proof: inserted active orphan directly in MySQL `(category_id NULL, 42.00)` → before fix it would chart as `{name:"", amt:42}`; after fix `GET /reports/monthly → chart [{Chicken 200},{Mutton 150}]`, no blank entry. Row deleted after.
+3. Rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+docker exec expense-mysql mysql -uroot -proot -e "INSERT INTO expense_tracker.expense (category_id, amount, description, expense_date, is_deleted) VALUES (NULL, '42.00', 'orphan-test', '2026-12-02', 0);"
+curl -s "http://127.0.0.1:5001/api/reports/monthly?year=2026&month=12" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['category_totals_for_chart']);print('blank:',any(not x['name'] for x in d['category_totals_for_chart']))"
+# → no blank entry ✅ (would show {name:"", amt:42} before)
+docker exec expense-mysql mysql -uroot -proot -e "DELETE FROM expense_tracker.expense WHERE description='orphan-test';"
+```
+
+Verified live: `orphan 42 active → chart still [Chicken, Mutton], blank False → PASS`, orphan cleaned.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Remaining: B7, B8 — tell me which `next`.
+
+## 17. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
