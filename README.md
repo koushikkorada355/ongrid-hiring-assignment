@@ -485,6 +485,14 @@ curl -s "http://127.0.0.1:5001/api/expenses?page=1&per_page=10" | python3 -c "im
 
 Verified live: `amounts ['150','100'] → buggy 0150100 → fixed 250.00`, `frontend 200` rebuilt clean.
 
+**Follow-up (month total tied to year, this commit):** the page sum lived in the Reporting card but never changed with Year/Month — `2025-12` (empty chart) still showed `350.00`. Now the Reporting card shows `Month total` from `monthlyByCat` (updates with year/month, `0.00` when no items) and the Expenses card keeps `Sum on this page` from the list:
+```js
+const monthTotal = monthlyByCat.reduce((a, c) => a + (Number(c.amt) || 0), 0);
+// Reporting card: Month total: {monthTotal.toFixed(2)}
+// Expenses card:  Sum on this page: {pageTotal.toFixed(2)}
+```
+Verified: `2026-12 month total 350.00`, `2025-12 month total 0.00 (no items)`, `page sum 350.00`, `frontend 200`.
+
 **Diff for this fix (upload this):**
 ```bash
 git diff HEAD -- frontend/src/App.jsx

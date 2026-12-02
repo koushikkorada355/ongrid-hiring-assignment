@@ -143,6 +143,7 @@ function App() {
   };
 
   const pageTotal = expenses.reduce((a, e) => a + (parseFloat(e.amount) || 0), 0);
+  const monthTotal = monthlyByCat.reduce((a, c) => a + (Number(c.amt) || 0), 0);
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
   const _yn = Number(year);
@@ -257,7 +258,7 @@ function App() {
           </div>
         </div>
         <p className="muted">
-          Sum on this page: <strong>{pageTotal.toFixed(2)}</strong>
+          Month total: <strong>{monthTotal.toFixed(2)}</strong>
         </p>
         <div className="chart-wrap">
           <ResponsiveContainer width="100%" height="100%">
@@ -326,6 +327,9 @@ function App() {
             ))}
           </tbody>
         </table>
+        <p className="muted">
+          Sum on this page: <strong>{pageTotal.toFixed(2)}</strong>
+        </p>
         <div className="pager">
           <button
             type="button"
