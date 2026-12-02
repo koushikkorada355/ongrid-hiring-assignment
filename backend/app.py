@@ -167,6 +167,8 @@ def create_app():
     def report_monthly():
         year = request.args.get("year", type=int)
         month = request.args.get("month", type=int)
+        if ("year" in request.args and year is None) or ("month" in request.args and month is None):
+            return jsonify({"error": "invalid year or month"}), 400
         today = datetime.utcnow().date()
         if year is None:
             year = today.year
