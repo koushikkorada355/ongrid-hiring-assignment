@@ -134,7 +134,7 @@ function App() {
   };
 
   const pageTotal = expenses.reduce((a, e) => a + (parseFloat(e.amount) || 0), 0);
-  const totalPages = Math.max(1, Math.floor(total / perPage));
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
 
   return (
     <>

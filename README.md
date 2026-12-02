@@ -79,7 +79,7 @@ Frontend (`frontend/src/App.jsx`):
 - F3 `XAxis month` / `Bar total` vs `period` / `spend` (FIXED §9)
 - F4 monthly `Bar value` vs `{name,amt}` → invisible bars (FIXED §10)
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat (FIXED §11)
-- F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost
+- F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost (FIXED §12)
 - F7 no empty-category guard (`Number("")===0`)
 - F8 form reset only 2/4 fields
 - F9 year/month `0` → backend 500
@@ -490,9 +490,47 @@ Verified live: `amounts ['150','100'] → buggy 0150100 → fixed 250.00`, `fron
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F6 (`Math.floor` vs `Math.ceil` — last page lost).
+Status: ✅ fixed + live-verified.
 
-## 12. Video submission guide (Loom, camera ON)
+## 12. Bug F6 — Fixed: Last pagination page unreachable ✅
+
+**File:** `frontend/src/App.jsx:137`
+
+**Before:**
+```js
+const totalPages = Math.max(1, Math.floor(total / perPage));
+```
+
+**After:**
+```js
+const totalPages = Math.max(1, Math.ceil(total / perPage));
+```
+
+**Why:** `floor` drops the remainder page. `total=25, perPage=10`: `floor → 2` pages, but 5 records need page 3 — `Next` (`disabled={page >= totalPages}`) locks on page 2, so those rows are unreachable in the UI even though the API serves them. `ceil → 3`. Same for `11/10` (`1` vs `2`) and `13/5` (`2` vs `3`).
+
+**How I found it:**
+1. Read pager (`App.jsx:137,328`): `floor` + `disabled={page >= totalPages}`.
+2. Live proof: seeded 11 rows → `total=13, per_page=5` → API page 3 returns 3 items, but `floor pages=2` disables Next on page 2; `ceil pages=3` keeps it enabled.
+3. Fixed, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+# formula check
+python3 -c "import math;print([ (t, max(1,t//10), max(1,math.ceil(t/10))) for t in [0,1,10,11,25] ])"
+# → (11→floor 1, ceil 2), (25→floor 2, ceil 3)
+# open UI → Page 1/3, Next enabled through page 3 (was 1/2, locked on 2)
+```
+
+Verified live: `total=13 per=5 → floor 2 (page 3 orphaned) → ceil 3 ✅`, `frontend 200` rebuilt clean, seed rows cleaned (back to 2).
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F7 (no empty-category guard).
+
+## 13. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
