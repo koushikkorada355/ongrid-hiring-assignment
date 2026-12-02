@@ -102,6 +102,10 @@ function App() {
   const addExpense = async (e) => {
     e.preventDefault();
     setMsg("");
+    if (!form.category_id) {
+      setMsg("Please select a category");
+      return;
+    }
     const dateStr =
       form.expense_date ||
       new Date().toISOString().slice(0, 10);

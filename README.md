@@ -80,7 +80,7 @@ Frontend (`frontend/src/App.jsx`):
 - F4 monthly `Bar value` vs `{name,amt}` → invisible bars (FIXED §10)
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat (FIXED §11)
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost (FIXED §12)
-- F7 no empty-category guard (`Number("")===0`)
+- F7 no empty-category guard (`Number("")===0`) (FIXED §13)
 - F8 form reset only 2/4 fields
 - F9 year/month `0` → backend 500
 
@@ -528,9 +528,58 @@ Verified live: `total=13 per=5 → floor 2 (page 3 orphaned) → ceil 3 ✅`, `f
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F7 (no empty-category guard).
+Status: ✅ fixed + live-verified.
 
-## 13. Video submission guide (Loom, camera ON)
+## 13. Bug F7 — Fixed: No empty-category guard ✅
+
+**File:** `frontend/src/App.jsx:102-108` in `addExpense()`
+
+**Before:**
+```js
+const addExpense = async (e) => {
+  e.preventDefault();
+  setMsg("");
+  const dateStr = ...
+  // sends Number("") === 0 straight to the API
+  category_id: Number(form.category_id),
+```
+
+**After:**
+```js
+const addExpense = async (e) => {
+  e.preventDefault();
+  setMsg("");
+  if (!form.category_id) {
+    setMsg("Please select a category");
+    return;
+  }
+```
+
+**Why:** with `—` selected, `form.category_id === ""` → `Number("") === 0` → `POST {category_id: 0}` → backend `400 {error: "invalid category"}` after a wasted round-trip and a generic message. Now the UI blocks the fetch and shows an inline `Please select a category` error.
+
+**How I found it:**
+1. Read `addExpense()` — no `form.category_id` check before `fetch`.
+2. Live proof: `POST {category_id: 0, ...} → 400 {error: "invalid category"}` — correct backend behavior, poor UX without a client guard.
+3. Fixed, rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+curl -s -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d '{"category_id":0,"amount":"10","description":"x","expense_date":"2026-12-02"}'
+# → {"error":"invalid category"} (backend still rejects 0)
+# open UI → Add expense with — selected → inline "Please select a category", no network call
+grep -n -A4 "const addExpense" frontend/src/App.jsx
+```
+
+Verified live: `guard present`, `frontend 200` rebuilt clean, `category_id:0 → 400` confirms why the guard matters.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F8 (form only partially resets).
+
+## 14. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
