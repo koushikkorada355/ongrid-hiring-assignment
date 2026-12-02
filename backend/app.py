@@ -112,7 +112,7 @@ def create_app():
             return jsonify({"error": "invalid expense_date"}), 400
         e = Expense(
             category_id=cid,
-            amount=str(amt),
+            amount=round(amt, 2),
             description=str(description)[:512],
             expense_date=parsed_date,
         )
@@ -177,7 +177,7 @@ def create_app():
                 by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "", "total": 0.0}
             by_cat[key]["total"] += amt
         series = [
-            {"category_name": v["category_name"], "total": v["total"]}
+            {"category_name": v["category_name"], "total": round(v["total"], 2)}
             for v in by_cat.values()
         ]
         return jsonify(
@@ -210,7 +210,7 @@ def create_app():
                     s += float(x.amount)
                 except (TypeError, ValueError):
                     continue
-            buckets.append({"period": f"{y}-{m:02d}", "spend": s})
+            buckets.append({"period": f"{y}-{m:02d}", "spend": round(s, 2)})
         return jsonify({"trend_rows": buckets})
 
     return app

@@ -70,7 +70,7 @@ Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL` (FIXED §6 — same FK fix)
 - B6 double-delete returns `200 ok` instead of `404 already deleted` (FIXED §7)
 - B7 unhandled `int()`, `strptime()`, `date()`, `float()` → 500 debug HTML (FIXED §17)
-- B8 `amount VARCHAR(32)` should be `DECIMAL`
+- B8 `amount VARCHAR(32)` should be `DECIMAL` (FIXED §18)
 - B9 orphan `category_id=None` → blank `""` chart entry (FIXED §16)
 
 Frontend (`frontend/src/App.jsx`):
@@ -806,9 +806,72 @@ Verified live: all 13 probes → `400 JSON, no debugger HTML` except valid `201`
 git diff HEAD -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Remaining: B8 (DECIMAL) — tell me `next` or lock here for video.
+Status: ✅ fixed + live-verified. All 18 bugs fixed — ready for video.
 
-## 18. Video submission guide (Loom, camera ON)
+## 18. Bug B8 — Fixed: Amount stored as VARCHAR instead of DECIMAL ✅
+
+**Files:** `backend/models.py:18`, `backend/schema.sql:13`, `backend/app.py:113-118,179-182,213`
+
+**Before:**
+```python
+# models.py
+amount = db.Column(db.String(32), nullable=False)
+# app.py
+amount=str(amt),   # "12.345" kept as-is, "0.1" kept as "0.1"
+...
+by_cat[key]["total"] += float(e.amount)          # binary float error
+s = sum(float(x.amount) for x in rows)           # 350+12.45 → 362.45000000000005
+```
+```sql
+-- schema.sql
+amount VARCHAR(32) NOT NULL,
+```
+
+**After:**
+```python
+# models.py
+amount = db.Column(db.Numeric(10, 2), nullable=False)
+# app.py — store rounded, report rounded
+amount=round(amt, 2),
+{"category_name": ..., "total": round(v["total"], 2)}
+{"period": ..., "spend": round(s, 2)}
+```
+```sql
+-- schema.sql — fresh DB init matches the model
+amount DECIMAL(10, 2) NOT NULL,
+```
+
+**Why:** money as text sorts wrong (`'100' < '20'` lexicographically), keeps junk precision (`12.345`, `0.1`), and float-sums drift (`362.45000000000005`). `DECIMAL(10,2)` sorts/compares numerically, the DB itself rejects >2dp/overflow, and rounding at write + read keeps API output at cents.
+
+**How I found it:**
+1. Read `models.py` (`String(32)`) + `schema.sql` (`VARCHAR`) vs reports using `float()` sums — classic money-as-text smell.
+2. Verified all 16 existing rows `CAST(amount AS DECIMAL(10,2))` cleanly, then migrated live DB (`create_all` doesn't alter columns):
+```sql
+ALTER TABLE expense_tracker.expense MODIFY COLUMN amount DECIMAL(10,2) NOT NULL;
+```
+3. Rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+CID=$(curl -s http://127.0.0.1:5001/api/categories | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['id'])")
+curl -s -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d "{\"category_id\":$CID,\"amount\":\"12.345\",\"description\":\"b8\",\"expense_date\":\"2026-12-02\"}"
+# → 201 {"amount": "12.35"} (rounded, was "12.345")
+curl -s "http://127.0.0.1:5001/api/reports/monthly?year=2026&month=12" | python3 -m json.tool
+# → exact 2-decimal totals, ORDER BY amount now numeric
+docker exec expense-mysql mysql -uroot -proot -e "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='expense_tracker' AND TABLE_NAME='expense' AND COLUMN_NAME='amount';"
+# → decimal
+```
+
+Verified live: `12.345 → 12.35`, `0.1 → 0.10`, `monthly Chicken 200.0/Mutton 150.0`, `trend 350.0` exact, `ORDER BY amount` numeric, `frontend 200`. Test rows soft-deleted after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py backend/models.py backend/schema.sql
+```
+
+Status: ✅ fixed + live-verified. **All 18 bugs done.**
+
+## 19. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
