@@ -4,6 +4,7 @@ Expense Tracker API — Flask + MySQL.
 from datetime import datetime, date, timedelta
 from calendar import monthrange
 import math
+import os
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -16,7 +17,14 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     db.init_app(app)
-    CORS(app)
+    cors_origins = [
+        o.strip()
+        for o in os.getenv(
+            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        ).split(",")
+        if o.strip()
+    ]
+    CORS(app, resources={r"/api/*": {"origins": cors_origins}})
 
     with app.app_context():
         db.create_all()
@@ -242,4 +250,8 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5001, debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "5001")),
+        debug=os.getenv("FLASK_DEBUG", "0") == "1",
+    )
