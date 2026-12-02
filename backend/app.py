@@ -122,6 +122,8 @@ def create_app():
             return jsonify({"error": "invalid category"}), 400
         if not isinstance(expense_date, str):
             return jsonify({"error": "invalid expense_date"}), 400
+        if len(str(description)) > 512:
+            return jsonify({"error": "description too long (max 512)"}), 400
         try:
             parsed_date = datetime.strptime(expense_date[:10], "%Y-%m-%d").date()
         except (ValueError, TypeError):

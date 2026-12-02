@@ -258,6 +258,7 @@ function App() {
                   setForm((f) => ({ ...f, description: e.target.value }))
                 }
                 placeholder="Optional"
+                maxLength={512}
               />
             </div>
             <button type="submit">Add expense</button>
