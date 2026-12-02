@@ -65,7 +65,7 @@ curl -s http://127.0.0.1:5173/ -o /dev/null -w "%{http_code}\n"
 Backend (`backend/app.py`, `models.py`, `schema.sql`):
 - B1 pagination offset wrong (FIXED §3)
 - B2 soft-deleted rows still listed/counted (FIXED §4)
-- B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports)
+- B3 no amount validation (`abc`, `-5`, `""` accepted → `float()` crash in reports) (FIXED §5)
 - B4 delete category → `IntegrityError 1048 category_id cannot be null`
 - B5 `schema.sql NOT NULL` + no `ON DELETE SET NULL`
 - B6 double-delete returns `200 ok` instead of `404 already deleted`
@@ -159,9 +159,59 @@ Verified live: `before total:4 ids:[2,3,17,18]` → `DELETE 18 → 200` → `aft
 git diff HEAD -- backend/app.py
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix B3 (amount validation).
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B4 (category-delete FK).
 
-## 5. Video submission guide (Loom, camera ON)
+## 5. Bug 3 — Fixed: No amount validation ✅
+
+**File:** `backend/app.py:4,85-95` in `create_expense()`
+
+**Before:**
+```python
+amount=str(amount),
+# no check — "abc", "-5", "", True, "NaN", "Infinity" all → 201
+# later float(e.amount) in reports → 500 ValueError
+```
+
+**After:**
+```python
+import math
+...
+if isinstance(amount, bool) or (isinstance(amount, str) and not amount.strip()):
+    return jsonify({"error": "invalid amount"}), 400
+try:
+    amt = float(amount)
+except (TypeError, ValueError):
+    return jsonify({"error": "invalid amount"}), 400
+if not math.isfinite(amt) or amt <= 0:
+    return jsonify({"error": "invalid amount"}), 400
+...
+amount=str(amt),
+```
+
+**Why:** `amount` is stored as `String(32)` but summed with `float()` in `/monthly` + `/monthly-trend`. One bad row (`""`, `"abc"`) broke both reports with `500 ValueError: could not convert string to float`. Negative/zero/NaN/inf are also nonsense for an expense. Reports already assume positive finite numbers, so reject at creation with `400 invalid amount`.
+
+**How I found it:**
+1. Read `create_expense()` — no validation, straight `str(amount)`.
+2. Live proof before fix: `POST {"amount":"abc"} → 201`, `{"amount":"-5"} → 201`, then `GET /reports/monthly-trend → 500 float('')`.
+3. Fixed, rebuilt: `docker compose up --build -d backend`.
+
+**Verify (run now):**
+```bash
+CID=$(curl -s http://127.0.0.1:5001/api/categories | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['id'])")
+for A in abc -5 0 "" NaN Infinity; do echo -n "$A: "; curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:5001/api/expenses -H "Content-Type: application/json" -d "{\"category_id\":$CID,\"amount\":\"$A\",\"description\":\"t\",\"expense_date\":\"2026-12-02\"}"; done
+# all → 400; valid "12.50" → 201; reports → 200
+```
+
+Verified live: `abc/-5/0/""/bool/NaN/Infinity → 400`, `12.50/12.5 → 201`, `reports monthly+trend → 200`. Test rows deleted after.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- backend/app.py
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix B4 (category-delete FK).
+
+## 6. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 

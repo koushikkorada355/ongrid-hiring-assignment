@@ -3,6 +3,7 @@ Expense Tracker API — Flask + MySQL.
 """
 from datetime import datetime, date
 from calendar import monthrange
+import math
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -84,11 +85,19 @@ def create_app():
         expense_date = data.get("expense_date")
         if category_id is None or amount is None or not expense_date:
             return jsonify({"error": "category_id, amount, expense_date required"}), 400
+        if isinstance(amount, bool) or (isinstance(amount, str) and not amount.strip()):
+            return jsonify({"error": "invalid amount"}), 400
+        try:
+            amt = float(amount)
+        except (TypeError, ValueError):
+            return jsonify({"error": "invalid amount"}), 400
+        if not math.isfinite(amt) or amt <= 0:
+            return jsonify({"error": "invalid amount"}), 400
         if not Category.query.get(int(category_id)):
             return jsonify({"error": "invalid category"}), 400
         e = Expense(
             category_id=int(category_id),
-            amount=str(amount),
+            amount=str(amt),
             description=str(description)[:512],
             expense_date=datetime.strptime(expense_date[:10], "%Y-%m-%d").date(),
         )
