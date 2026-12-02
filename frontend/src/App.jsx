@@ -106,6 +106,11 @@ function App() {
     loadTrend();
   }, [loadTrend]);
 
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(total / perPage));
+    if (page > maxPage) setPage(maxPage);
+  }, [page, total, perPage]);
+
   const addCategory = async (e) => {
     e.preventDefault();
     setMsg("");
