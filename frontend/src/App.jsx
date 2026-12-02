@@ -120,7 +120,7 @@ function App() {
       }),
     });
     if (r.ok) {
-      setForm((f) => ({ ...f, amount: "", description: "" }));
+      setForm({ category_id: "", amount: "", description: "", expense_date: "" });
       loadExpenses();
       loadMonthlyReport();
       loadTrend();

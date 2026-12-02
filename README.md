@@ -81,7 +81,7 @@ Frontend (`frontend/src/App.jsx`):
 - F5 `reduce((a,e)=>a+e.amount,0)` string concat (FIXED §11)
 - F6 `Math.floor(total/perPage)` vs `Math.ceil` → last page lost (FIXED §12)
 - F7 no empty-category guard (`Number("")===0`) (FIXED §13)
-- F8 form reset only 2/4 fields
+- F8 form reset only 2/4 fields (FIXED §14)
 - F9 year/month `0` → backend 500
 
 ## 3. Bug 1 — Fixed: Wrong pagination offset ✅ (verify now, next bug on your go)
@@ -577,9 +577,49 @@ Verified live: `guard present`, `frontend 200` rebuilt clean, `category_id:0 →
 git diff HEAD -- frontend/src/App.jsx
 ```
 
-Status: ✅ fixed + live-verified. Tell me `next` and I fix F8 (form only partially resets).
+Status: ✅ fixed + live-verified.
 
-## 14. Video submission guide (Loom, camera ON)
+## 14. Bug F8 — Fixed: Expense form only partially resets ✅
+
+**File:** `frontend/src/App.jsx:122-123` in `addExpense()`
+
+**Before:**
+```js
+if (r.ok) {
+  setForm((f) => ({ ...f, amount: "", description: "" }));
+```
+
+**After:**
+```js
+if (r.ok) {
+  setForm({ category_id: "", amount: "", description: "", expense_date: "" });
+```
+
+**Why:** the spread kept `category_id` and `expense_date` sticky, so the next expense silently reused the previous category/date. That hides user error (wrong category charged) and makes the F7 guard look broken on the second submit. Full reset returns all 4 controlled inputs to empty.
+
+**How I found it:**
+1. Read `addExpense()` success path — only 2 of 4 `form` fields cleared.
+2. Live flow: create expense (all 4 fields set) → `201` → before fix, category+date stayed filled; after fix, `form` is all empty.
+3. Rebuilt: `docker compose up --build -d frontend`.
+
+**Verify (run now):**
+```bash
+grep -n -A2 "if (r.ok)" frontend/src/App.jsx
+# → setForm({ category_id: "", amount: "", description: "", expense_date: "" });
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5173/
+# → 200; open UI → submit expense → all 4 fields clear (was: category+date sticky)
+```
+
+Verified live: `POST 201 id 35 → DELETE → total back to 2`, `frontend 200` rebuilt clean, reset covers all 4 fields.
+
+**Diff for this fix (upload this):**
+```bash
+git diff HEAD -- frontend/src/App.jsx
+```
+
+Status: ✅ fixed + live-verified. Tell me `next` and I fix F9 (year/month `0` handling).
+
+## 15. Video submission guide (Loom, camera ON)
 
 Requirements: screen share + your face visible, explain approach, show dashboard matching https://drive.google.com/file/d/1s07a-L_rAT8OgFg28D3gp-stxJJUHdd2/view?usp=sharing, submit https://forms.gle/AK9U6VjnuDFRS7R36
 
