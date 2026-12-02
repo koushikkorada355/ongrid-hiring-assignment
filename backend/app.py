@@ -1,7 +1,7 @@
 """
 Expense Tracker API — Flask + MySQL.
 """
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from calendar import monthrange
 import math
 
@@ -128,6 +128,9 @@ def create_app():
             parsed_date = datetime.strptime(expense_date[:10], "%Y-%m-%d").date()
         except (ValueError, TypeError):
             return jsonify({"error": "invalid expense_date"}), 400
+        today = datetime.utcnow().date()
+        if parsed_date < date(1900, 1, 1) or parsed_date > today + timedelta(days=366):
+            return jsonify({"error": "expense_date out of range"}), 400
         e = Expense(
             category_id=cid,
             amount=round(amt, 2),
