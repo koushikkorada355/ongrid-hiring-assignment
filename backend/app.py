@@ -28,7 +28,11 @@ def create_app():
 
     @app.route("/api/categories", methods=["POST"])
     def create_category():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True)
+        if data is None:
+            return jsonify({"error": "invalid json"}), 400
+        if not isinstance(data, dict):
+            return jsonify({"error": "invalid json"}), 400
         name = (data.get("name") or "").strip()
         if not name:
             return jsonify({"error": "name required"}), 400
@@ -85,7 +89,11 @@ def create_app():
 
     @app.route("/api/expenses", methods=["POST"])
     def create_expense():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True)
+        if data is None:
+            return jsonify({"error": "invalid json"}), 400
+        if not isinstance(data, dict):
+            return jsonify({"error": "invalid json"}), 400
         category_id = data.get("category_id")
         amount = data.get("amount")
         description = data.get("description") or ""
