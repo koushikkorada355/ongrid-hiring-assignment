@@ -155,7 +155,18 @@ function App() {
   };
 
   const removeExpense = async (id) => {
-    await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
+    setMsg("");
+    try {
+      const r = await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        setMsg(j.error || "Delete failed");
+        return;
+      }
+    } catch (e) {
+      setMsg("Delete failed");
+      return;
+    }
     loadExpenses();
     loadMonthlyReport();
     loadTrend();
